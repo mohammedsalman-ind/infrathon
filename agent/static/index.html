@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ExitGuard · Offboarding audit</title>
+  <style>
+    :root { color-scheme: light; --ink:#172b2d; --muted:#526766; --line:#dce6e2; --paper:#fff; --wash:#f2f6f4; --green:#216453; --green-bg:#e8f4ed; --hr:#255caf; --hr-bg:#e8f1ff; --it:#994918; --it-bg:#fff0e2; --red:#a83a38; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--wash); color:var(--ink); font:14px/1.5 'Segoe UI', system-ui, sans-serif; }
+    button,textarea,input { font:inherit; }
+    button { cursor:pointer; }
+    button:disabled { cursor:default; opacity:.57; }
+    :focus-visible { outline:3px solid #367b6a; outline-offset:3px; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:17px clamp(16px,3.2vw,45px); background:#153933; color:white; }
+    .brand { display:flex; gap:13px; align-items:center; }
+    .mark { width:39px; height:39px; background:#d7f4e2; color:#174c3e; border-radius:11px; display:grid; place-items:center; font-size:22px; font-weight:750; }
+    h1,h2,p { margin:0; }
+    h1 { font-size:21px; letter-spacing:-.4px; line-height:1.12; }
+    .subtitle { font-size:12px; color:#c5ded3; margin-top:3px; }
+    .metadata { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
+    .metadata span { border:1px solid #5b8275; padding:5px 9px; border-radius:7px; font-size:12px; white-space:nowrap; }
+    main { display:grid; grid-template-columns:minmax(0,1.38fr) minmax(340px,1fr); gap:18px; height:calc(100dvh - 73px); max-width:1600px; margin:auto; padding:20px clamp(16px,3.2vw,45px) 24px; }
+    .panel { min-width:0; min-height:0; background:var(--paper); border:1px solid var(--line); border-radius:15px; display:flex; flex-direction:column; box-shadow:0 3px 12px #213c3310; overflow:hidden; }
+    .panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px; border-bottom:1px solid var(--line); }
+    h2 { font-size:16px; letter-spacing:-.15px; }
+    .counter { color:var(--muted); font-size:12px; text-align:right; }
+    .intro { padding:19px 20px; border-bottom:1px solid var(--line); background:#f9fbfa; }
+    .intro p { color:var(--muted); margin-bottom:10px; }
+    .examples { display:flex; flex-wrap:wrap; gap:7px; }
+    .chip,.secondary { color:var(--green); border:1px solid #cbded6; background:white; border-radius:8px; padding:6px 10px; }
+    .chip { font-size:12px; }
+    .chip:hover,.secondary:hover { background:var(--green-bg); }
+    .scroll { flex:1; overflow:auto; }
+    #messages,#trace { padding:16px 20px; }
+    .empty { color:var(--muted); }
+    .message { margin-bottom:15px; overflow-wrap:anywhere; }
+    .user { margin-left:auto; margin-right:0; width:fit-content; max-width:90%; border-radius:12px 12px 3px 12px; background:var(--green-bg); padding:10px 13px; }
+    .role { color:var(--muted); font-size:12px; font-weight:650; margin-bottom:3px; }
+    .markdown > * + * { margin-top:8px; }
+    .markdown ul,.markdown ol { padding-left:20px; margin-bottom:0; }
+    .markdown h3 { margin-bottom:0; font-size:15px; }
+    .markdown code, pre { font-family:Consolas,ui-monospace,monospace; }
+    .markdown code { border-radius:4px; background:var(--wash); padding:1px 4px; }
+    .table-wrap { overflow:auto; }
+    table { width:100%; border-collapse:collapse; font-size:13px; text-align:left; }
+    th,td { padding:7px 9px; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { background:var(--wash); font-weight:650; }
+    .composer { display:flex; align-items:flex-end; gap:10px; border-top:1px solid var(--line); padding:13px 20px; }
+    textarea { width:100%; min-height:44px; max-height:110px; padding:10px 12px; resize:vertical; border:1px solid #c5d6cf; border-radius:9px; color:var(--ink); }
+    .primary { background:var(--green); border:1px solid var(--green); color:white; font-weight:650; border-radius:8px; padding:9px 14px; white-space:nowrap; }
+    .primary:hover:not(:disabled) { background:#184e40; }
+    .trace-row { border:1px solid var(--line); border-radius:10px; padding:9px 11px; margin-bottom:8px; }
+    .trace-top { display:flex; align-items:center; gap:8px; min-width:0; }
+    .trace-top strong { overflow-wrap:anywhere; }
+    .duration { margin-left:auto; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .badge { border-radius:5px; font-size:11px; font-weight:750; padding:2px 6px; white-space:nowrap; }
+    .badge.hr { color:var(--hr); background:var(--hr-bg); }
+    .badge.it { color:var(--it); background:var(--it-bg); }
+    .badge.new { color:var(--green); background:var(--green-bg); margin-right:4px; }
+    .new-tools { background:#f7fbf9; border-bottom:1px solid var(--line); color:var(--green); padding:10px 20px; font-size:12px; overflow-wrap:anywhere; }
+    pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:11px; margin:6px 0 0; color:var(--muted); max-height:14em; overflow:auto; }
+    details { margin-top:6px; font-size:12px; }
+    summary { cursor:pointer; color:var(--green); overflow-wrap:anywhere; }
+    .grounding { padding:11px 20px; background:var(--green-bg); color:var(--green); font-size:13px; font-weight:650; }
+    .grounding.bad,.error { color:var(--red); background:#fff0ef; }
+    .error { border-radius:8px; padding:8px 12px; }
+    .approval { border:1px solid #e4cf97; background:#fffbef; border-radius:11px; padding:12px; margin-bottom:14px; }
+    .approval h3 { margin:0 0 8px; font-size:15px; }
+    .approval-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    .approval td:first-child { width:38px; }
+    .duplicate { color:#61716a; background:#f2f3ef; }
+    .screen-reader { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    [hidden] { display:none !important; }
+    @media (max-width:800px) { main { height:auto; grid-template-columns:minmax(0,1fr); padding-top:12px; } .panel { min-height:360px; } .scroll { max-height:56vh; } .panel-heading,.intro,#messages,#trace,.composer { padding-left:13px; padding-right:13px; } .metadata { gap:4px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="mark" aria-hidden="true">✓</span><div><h1>ExitGuard</h1><p class="subtitle">Offboarding audit</p></div></div>
+    <div class="metadata"><span id="today">Demo date · —</span><span id="pass-rate">Evaluation · —</span></div>
+  </header>
+  <main>
+    <section class="panel" aria-labelledby="chat-title">
+      <div class="panel-heading"><h2 id="chat-title">Ask ExitGuard</h2></div>
+      <div class="intro"><p>Audit departures across HR records and the IT desk.</p><div class="examples" id="examples" aria-label="Example questions"></div></div>
+      <div id="messages" class="scroll" role="log" aria-live="polite"></div>
+      <form id="composer" class="composer">
+        <label class="screen-reader" for="question">Offboarding question</label>
+        <textarea id="question" rows="1" maxlength="4000" placeholder="Ask about leavers, assets, tickets, or access…" required></textarea>
+        <button id="send" class="primary" type="submit">Ask</button>
+      </form>
+    </section>
+    <section class="panel" aria-labelledby="trace-title">
+      <div class="panel-heading"><h2 id="trace-title">Live trace</h2><div id="tools-count" class="counter" aria-live="polite">Tools live now: HR — | IT —</div></div>
+      <div id="new-tools" class="new-tools" hidden></div>
+      <div id="trace" class="scroll"><p class="empty">Tool calls for the latest question will appear here.</p></div>
+      <div id="grounding" class="grounding" role="status" hidden></div>
+    </section>
+  </main>
+  <script>
+    'use strict';
+    const byId = id => document.getElementById(id);
+    const messages = byId('messages');
+    const trace = byId('trace');
+    const question = byId('question');
+    const send = byId('send');
+    const examples = [
+      ['Unreturned laptops', 'Who left in the last 30 days and still holds a laptop?'],
+      ['Upcoming departures', 'Of the people leaving in the next 14 days, which assets must be collected?'],
+      ['Active access', 'Which ex-employees still have active GitHub or AWS access?'],
+      ['Revoke access', 'Create revoke-access tickets for the ex-employees with active GitHub access'],
+    ];
+    const calls = new Map();
+    const approvals = new Map();
+    let busy = false;
+
+    function element(tag, className, value) {
+      const item = document.createElement(tag);
+      if (className) item.className = className;
+      if (value !== undefined) item.textContent = String(value);
+      return item;
+    }
+
+    for (const [label, prompt] of examples) {
+      const chip = element('button', 'chip', label);
+      chip.type = 'button';
+      chip.title = prompt;
+      chip.addEventListener('click', () => { question.value = prompt; question.focus(); });
+      byId('examples').append(chip);
+    }
+
+    function inline(target, source) {
+      const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g;
+      let from = 0;
+      for (const match of source.matchAll(pattern)) {
+        target.append(source.slice(from, match.index));
+        const token = match[0];
+        const size = token.startsWith('**') ? 2 : 1;
+        const tag = token.startsWith('`') ? 'code' : size === 2 ? 'strong' : 'em';
+        target.append(element(tag, '', token.slice(size, -size)));
+        from = match.index + token.length;
+      }
+      target.append(source.slice(from));
+    }
+
+    function markdown(source) {
+      const result = element('div', 'markdown');
+      const lines = String(source).split(/\r?\n/);
+      const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim());
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        if (line.includes('|') && lines[i + 1] && cells(lines[i + 1]).every(cell => /^:?-{2,}:?$/.test(cell))) {
+          const wrapper = element('div', 'table-wrap');
+          const table = element('table');
+          const head = table.createTHead().insertRow();
+          for (const cell of cells(line)) { const th = element('th'); th.scope = 'col'; inline(th, cell); head.append(th); }
+          const body = table.createTBody();
+          i += 1;
+          while (lines[i + 1]?.includes('|')) {
+            const row = body.insertRow();
+            for (const cell of cells(lines[++i])) inline(row.insertCell(), cell);
+          }
+          wrapper.append(table);
+          result.append(wrapper);
+          continue;
+        }
+        const bullet = /^([-*]|\d+\.)\s+(.+)$/;
+        if (bullet.test(line)) {
+          const list = element(/^\d/.test(line) ? 'ol' : 'ul');
+          while (i < lines.length) {
+            const match = lines[i].trim().match(bullet);
+            if (!match || /^\d/.test(match[1]) !== (list.tagName === 'OL')) break;
+            const item = element('li');
+            inline(item, match[2]);
+            list.append(item);
+            i += 1;
+          }
+          i -= 1;
+          result.append(list);
+          continue;
+        }
+        const heading = /^#{1,6}\s+/.test(line);
+        const paragraph = element(heading ? 'h3' : 'p');
+        inline(paragraph, line.replace(/^#{1,6}\s+/, ''));
+        result.append(paragraph);
+      }
+      return result;
+    }
+
+    function appendMessage(who, value, kind) {
+      const message = element('div', `message ${kind}`);
+      message.append(element('div', 'role', who));
+      message.append(kind === 'answer' ? markdown(value) : element('p', '', value));
+      messages.append(message);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    function showTools(data) {
+      const counts = data.counts || {};
+      const count = (system) => counts[system] ?? (data.tools || []).filter(tool => tool.system?.toLowerCase() === system).length;
+      byId('tools-count').textContent = `Tools live now: HR ${count('hr')} | IT ${count('it')}`;
+      const added = data.new || (data.tools || []).filter(tool => tool.is_new).map(tool => tool.name);
+      const notice = byId('new-tools');
+      notice.hidden = !added.length;
+      notice.replaceChildren(element('span', 'badge new', 'NEW'), added.join(', '));
+    }
+
+    function showCall(data) {
+      trace.querySelector('.empty')?.remove();
+      const row = element('article', 'trace-row');
+      const top = element('div', 'trace-top');
+      const system = String(data.system || '').toLowerCase();
+      const duration = element('span', 'duration', 'Running');
+      top.append(element('span', `badge ${system}`, system.toUpperCase()), element('strong', '', data.tool), duration);
+      const details = element('details');
+      const summary = element('summary', '', 'Result preview');
+      const preview = element('pre', '', 'Waiting for result…');
+      details.append(summary, preview);
+      row.append(top, element('pre', '', JSON.stringify(data.args || {})), details);
+      trace.append(row);
+      calls.set(data.call_id, {duration, summary, preview});
+      trace.scrollTop = trace.scrollHeight;
+    }
+
+    function showResult(data) {
+      const call = calls.get(data.call_id);
+      if (!call) return;
+      call.duration.textContent = data.ms == null ? 'Done' : `${Math.round(data.ms)} ms`;
+      call.summary.textContent = data.summary || 'Result preview';
+      const preview = data.preview ?? data.summary;
+      call.preview.textContent = typeof preview === 'string' ? preview : JSON.stringify(preview, null, 2);
+    }
+
+    function showApproval(data) {
+      const card = element('section', 'approval');
+      card.append(element('h3', '', 'Approve proposed ticket changes'));
+      const wrapper = element('div', 'table-wrap');
+      const table = element('table');
+      const head = table.createTHead().insertRow();
+      for (const label of ['Select', 'Proposed change', 'Status']) head.append(element('th', '', label));
+      const body = table.createTBody();
+      const checks = [];
+      for (const item of data.items || []) {
+        const row = body.insertRow();
+        const box = element('input');
+        const description = item.description || item.summary || item.tool;
+        box.type = 'checkbox';
+        box.setAttribute('aria-label', description);
+        box.disabled = Boolean(item.duplicate || item.blocked || item.eligible === false);
+        box.checked = !box.disabled;
+        if (box.disabled) row.className = 'duplicate';
+        row.insertCell().append(box);
+        row.insertCell().textContent = description;
+        row.insertCell().textContent = item.duplicate ? 'Duplicate, will skip' : item.reason || (box.disabled ? 'Blocked' : 'Awaiting review');
+        checks.push({ box, id: item.id || item.item_id });
+      }
+      wrapper.append(table);
+      const actions = element('div', 'approval-actions');
+      const approve = element('button', 'primary', 'Approve selected');
+      const reject = element('button', 'secondary', 'Reject all');
+      const status = element('p', 'role');
+      const selection = () => checks.filter(item => item.box.checked && !item.box.disabled).map(item => item.id);
+      const update = () => { approve.disabled = selection().length === 0; };
+      for (const item of checks) item.box.addEventListener('change', update);
+      update();
+      async function submit(approved) {
+        approve.disabled = true;
+        reject.disabled = true;
+        try {
+          const response = await fetch(`/api/approvals/${encodeURIComponent(data.plan_id)}`, {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({approved}),
+          });
+          if (!response.ok) throw Error(`Approval request failed (${response.status})`);
+          for (const item of checks) item.box.disabled = true;
+          status.textContent = 'Decision submitted.';
+        } catch (error) {
+          status.textContent = error.message;
+          reject.disabled = false;
+          update();
+        }
+      }
+      approve.addEventListener('click', () => submit(selection()));
+      reject.addEventListener('click', () => submit([]));
+      actions.append(approve, reject);
+      card.append(wrapper, actions, status);
+      messages.append(card);
+      approvals.set(data.plan_id, {checks, approve, reject, status});
+      if (!checks.some(item => !item.box.disabled)) status.textContent = 'No eligible changes in this plan.';
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    function showApprovalResult(data) {
+      const card = approvals.get(data.plan_id);
+      if (!card) return;
+      for (const item of card.checks) item.box.disabled = true;
+      card.approve.disabled = card.reject.disabled = true;
+      card.status.textContent = 'Plan completed. See the answer for outcomes.';
+    }
+
+    function onEvent(name, data) {
+      if (name === 'tools_snapshot') showTools(data);
+      if (name === 'tool_call') showCall(data);
+      if (name === 'tool_result') showResult(data);
+      if (name === 'approval_required') showApproval(data);
+      if (name === 'approval_result') showApprovalResult(data);
+      if (name === 'answer') appendMessage('ExitGuard', data.text, 'answer');
+      if (name === 'error') appendMessage('Request error', data.message || data.error || 'The request could not be completed.', 'error');
+      if (name === 'grounding_report') {
+        const report = byId('grounding');
+        const ids = data.ungrounded || [];
+        report.hidden = false;
+        report.classList.toggle('bad', !!ids.length);
+        report.textContent = ids.length ? `Ungrounded identifiers: ${ids.join(', ')}` : 'All IDs grounded';
+      }
+    }
+
+    function readEvent(frame) {
+      let name = '';
+      const payload = [];
+      for (const line of frame.split(/\r?\n/)) {
+        if (line.startsWith('event:')) name = line.slice(6).trim();
+        if (line.startsWith('data:')) payload.push(line.slice(5).trimStart());
+      }
+      if (name && payload.length) onEvent(name, JSON.parse(payload.join('\n')));
+    }
+
+    byId('composer').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const value = question.value.trim();
+      if (!value || busy) return;
+      busy = send.disabled = true;
+      send.textContent = 'Working…';
+      question.value = '';
+      calls.clear();
+      approvals.clear();
+      trace.replaceChildren(element('p', 'empty', 'Waiting for tool calls…'));
+      byId('new-tools').hidden = byId('grounding').hidden = true;
+      appendMessage('You', value, 'user');
+      try {
+        const response = await fetch('/api/chat', {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({question: value}),
+        });
+        if (!response.ok || !response.body) throw Error(`Chat request failed (${response.status})`);
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const {value: bytes, done} = await reader.read();
+          buffer += decoder.decode(bytes, {stream: !done});
+          const frames = buffer.split(/\r?\n\r?\n/);
+          buffer = frames.pop();
+          for (const frame of frames) readEvent(frame);
+          if (done) { if (buffer.trim()) readEvent(buffer); break; }
+        }
+      } catch (error) {
+        appendMessage('Request error', error.message, 'error');
+      } finally {
+        for (const card of approvals.values()) {
+          card.approve.disabled = card.reject.disabled = true;
+          for (const item of card.checks) item.box.disabled = true;
+        }
+        busy = send.disabled = false;
+        send.textContent = 'Ask';
+      }
+    });
+
+    question.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        byId('composer').requestSubmit();
+      }
+    });
+
+    fetch('/api/status').then(response => {
+      if (!response.ok) throw Error('Status unavailable');
+      return response.json();
+    }).then(data => {
+      byId('today').textContent = `Demo date · ${data.today}`;
+      if (data.pass_rate != null) byId('pass-rate').textContent = `Evaluation · ${data.pass_rate}%`;
+      else byId('pass-rate').textContent = 'Evaluation · Pending';
+    }).catch(() => { byId('pass-rate').textContent = 'Status unavailable'; });
+  </script>
+</body>
+</html>

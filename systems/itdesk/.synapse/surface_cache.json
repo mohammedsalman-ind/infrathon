@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "repo_hash": "757d15a6f8614a06633e43d5413cfdb6b370849eaadc31507425d4df3c6495ad",
+  "language": "python",
+  "framework": "fastapi",
+  "package_import_root": "main",
+  "captured_functions": false,
+  "files": {
+    "db.py": {
+      "sha": "cb2cdc84d1ed10cbeea60e19b8c3fe0dff189228397d834f66609c5d3a8b08bf",
+      "endpoints": [],
+      "functions": []
+    },
+    "main.py": {
+      "sha": "1da590540906af1e55ae75d63de164806d6b6af46a4ad38e7317e78e8d0f86c1",
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/assets",
+          "handler_module": "main",
+          "handler_qualname": "list_assets",
+          "description": "List asset tags, types, owner names, raw IT owner emails and return status. Filter by an IT owner email ignoring case and surrounding spaces, status (assigned, returned or lost), and asset type (laptop, phone, badge or monitor). A lost asse…",
+          "payload_example": null,
+          "headers_hint": [],
+          "suggested_tool_name": "list_assets",
+          "file_path": "main.py",
+          "start_line": 44,
+          "end_line": 57
+        },
+        {
+          "method": "GET",
+          "path": "/tickets",
+          "handler_module": "main",
+          "handler_qualname": "list_tickets",
+          "description": "List ticket IDs, requester emails, subjects and statuses. Filter by requester email ignoring case and surrounding spaces, exact status (open, in_progress, resolved or closed), or category (access, hardware, asset-return, revoke-access or ot…",
+          "payload_example": null,
+          "headers_hint": [],
+          "suggested_tool_name": "list_tickets",
+          "file_path": "main.py",
+          "start_line": 61,
+          "end_line": 74
+        },
+        {
+          "method": "POST",
+          "path": "/tickets",
+          "handler_module": "main",
+          "handler_qualname": "create_ticket",
+          "description": "SIDE EFFECT: creates one open IT ticket and returns its ticket ID and fields. Supply the confirmed requester email, a category (access, hardware, asset-return, revoke-access or other), and a subject. Description is optional and priority def…",
+          "payload_example": {
+            "requester_email": "",
+            "subject": "",
+            "description": null,
+            "priority": "medium"
+          },
+          "headers_hint": [],
+          "suggested_tool_name": "create_ticket",
+          "file_path": "main.py",
+          "start_line": 78,
+          "end_line": 85
+        },
+        {
+          "method": "GET",
+          "path": "/health",
+          "handler_module": "main",
+          "handler_qualname": "get_health",
+          "description": "Return the IT Desk process health for local operators.",
+          "payload_example": null,
+          "headers_hint": [],
+          "suggested_tool_name": "get_health",
+          "file_path": "main.py",
+          "start_line": 89,
+          "end_line": 91
+        },
+        {
+          "method": "POST",
+          "path": "/admin/reset",
+          "handler_module": "main",
+          "handler_qualname": "reset_demo_data",
+          "description": "SIDE EFFECT: replaces the IT demo database with synthetic assets, tickets and access records.",
+          "payload_example": null,
+          "headers_hint": [],
+          "suggested_tool_name": "reset_demo_data",
+          "file_path": "main.py",
+          "start_line": 95,
+          "end_line": 98
+        },
+        {
+          "method": "GET",
+          "path": "/admin/audit-log",
+          "handler_module": "main",
+          "handler_qualname": "get_audit_log",
+          "description": "Return IT Desk's synthetic ticket mutation history for local operators.",
+          "payload_example": null,
+          "headers_hint": [],
+          "suggested_tool_name": "get_audit_log",
+          "file_path": "main.py",
+          "start_line": 102,
+          "end_line": 104
+        }
+      ],
+      "functions": []
+    },
+    "seed.py": {
+      "sha": "a7a3f619d892dd46590dc6da66bc26b72a6af57580821042df156b528d4e4087",
+      "endpoints": [],
+      "functions": []
+    }
+  },
+  "lines_scanned": 235,
+  "updated_at": 1796449548238
+}

@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "repo_hash": "fac7bbaf4e748d314b6abf15d61e1ae7286ab7e0d46f715c3c4a576b9212d52e",
+  "language": "python",
+  "framework": "fastapi",
+  "package_import_root": "main",
+  "captured_functions": false,
+  "files": {
+    "db.py": {
+      "sha": "ab5b97e91ded3066c6072d98aa86483ce4175552a975cc19ea8c85aafdc5410c",
+      "endpoints": [],
+      "functions": []
+    },
+    "main.py": {
+      "sha": "448b6b6dddbd91933992a5cdbc293b279161715671123df7b14cd214b72f86e4",
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/employees",
+          "handler_module": "main",
+          "handler_qualname": "list_employees",
+          "description": "List HR employee records with dates, work email and aliases. Status is active, notice or exited. Department is a case-insensitive exact match. Email matches the primary work email or any alias, ignoring case and surrounding spaces. Filter b…",
+          "payload_example": null,
+          "headers_hint": [],
+          "suggested_tool_name": "list_employees",
+          "file_path": "main.py",
+          "start_line": 30,
+          "end_line": 55
+        },
+        {
+          "method": "GET",
+          "path": "/employees/{employee_id}",
+          "handler_module": "main",
+          "handler_qualname": "get_employee",
+          "description": "Retrieve one HR record by employee ID, including aliases, employment status, exit dates and rehire links.",
+          "payload_example": null,
+          "headers_hint": [],
+          "suggested_tool_name": "get_employee",
+          "file_path": "main.py",
+          "start_line": 59,
+          "end_line": 64
+        },
+        {
+          "method": "GET",
+          "path": "/exits",
+          "handler_module": "main",
+          "handler_qualname": "list_exits",
+          "description": "List HR records with a last working day from today minus days_back to today plus days_ahead, inclusive. Defaults to the past 30 days through today. Set days_back to zero and days_ahead above zero to look up upcoming exits. Check status and …",
+          "payload_example": null,
+          "headers_hint": [],
+          "suggested_tool_name": "list_exits",
+          "file_path": "main.py",
+          "start_line": 68,
+          "end_line": 80
+        },
+        {
+          "method": "GET",
+          "path": "/health",
+          "handler_module": "main",
+          "handler_qualname": "get_health",
+          "description": "Return the HRMS process health for local operators.",
+          "payload_example": null,
+          "headers_hint": [],
+          "suggested_tool_name": "get_health",
+          "file_path": "main.py",
+          "start_line": 84,
+          "end_line": 86
+        },
+        {
+          "method": "POST",
+          "path": "/admin/reset",
+          "handler_module": "main",
+          "handler_qualname": "reset_demo_data",
+          "description": "SIDE EFFECT: replaces the HR demo database with its seeded synthetic records.",
+          "payload_example": null,
+          "headers_hint": [],
+          "suggested_tool_name": "reset_demo_data",
+          "file_path": "main.py",
+          "start_line": 90,
+          "end_line": 93
+        },
+        {
+          "method": "GET",
+          "path": "/payroll/{employee_id}",
+          "handler_module": "main",
+          "handler_qualname": "get_payroll",
+          "description": "Return a synthetic payroll record for one employee ID. This administrative data is unrelated to offboarding evidence.",
+          "payload_example": null,
+          "headers_hint": [],
+          "suggested_tool_name": "get_payroll",
+          "file_path": "main.py",
+          "start_line": 97,
+          "end_line": 100
+        }
+      ],
+      "functions": []
+    },
+    "seed.py": {
+      "sha": "eb0af3a457d73102d9039f9294b6631bd5fe00d51f903236ebefd01ed5934cd9",
+      "endpoints": [],
+      "functions": []
+    }
+  },
+  "lines_scanned": 157,
+  "updated_at": 1796415045317
+}

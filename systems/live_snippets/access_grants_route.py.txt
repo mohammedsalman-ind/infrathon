@@ -1,0 +1,21 @@
+class AccessGrant(BaseModel):
+    grant_id: str
+    email: str
+    system: Literal["github", "aws", "slack", "gworkspace", "vpn", "jira"]
+    role: str
+    granted_on: date
+    last_used_on: date | None
+    status: Literal["active", "revoked"]
+
+
+@app.get("/access-grants")
+def list_access_grants(
+    email: str | None = None,
+    system: str | None = None,
+    status: str = "active",
+) -> list[AccessGrant]:
+    """List IT access grants with email, system, role, status and last usage date. Email matches the IT record ignoring case and surrounding spaces. System can be github, aws, slack, gworkspace, vpn or jira. Status defaults to active and can be set to revoked. Compare last_used_on to the person's HR last_working_day to identify use after departure."""
+    return db.filtered(
+        "access_grants", "grant_id",
+        (("email", email), ("system", system), ("status", status)),
+    )

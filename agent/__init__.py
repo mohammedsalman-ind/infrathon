@@ -1,0 +1,1 @@
+"""ExitGuard offboarding agent."""

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "exitguard-hrms": {
+      "command": "/absolute/path/to/infrathon/.venv/bin/python",
+      "args": ["/absolute/path/to/infrathon/mcp/generated/hrms.py"],
+      "env": {"ENDPOINT_BASE_URL": "http://127.0.0.1:8001"}
+    },
+    "exitguard-itdesk": {
+      "command": "/absolute/path/to/infrathon/.venv/bin/python",
+      "args": ["/absolute/path/to/infrathon/mcp/generated/itdesk.py"],
+      "env": {"ENDPOINT_BASE_URL": "http://127.0.0.1:8002"}
+    }
+  }
+}
