@@ -41,3 +41,9 @@ The 0.1.9 template omitted GET query arguments and their forwarding, flattened w
 On Windows the stock Uvicorn reloader detected edits but its console signal left the old worker running in an isolated process group. `scripts/uvicorn_reload.py` uses the Uvicorn watcher and terminates the Windows worker by handle before spawning its replacement. Other platforms use the standard Uvicorn entry point. Two complete apply/revert cycles passed with the agent process retained. Applies took 4.58 s and 3.50 s, and reverts took 2.95 s and 2.88 s. The official SDK inventories and OpenAPI matched each transition. The first question after each apply discovered the new READ tool and fetched access grants.
 
 The agent was verified with Groq through the OpenAI-compatible endpoint. The 120B model exhausted its daily token allowance during development, and the workspace now selects `openai/gpt-oss-20b`. Inference failures remain explicit evaluation failures. The evaluator can pace questions with `EVAL_PAUSE_SECONDS` without changing its scoring rules.
+
+## Inference quota checkpoint
+
+The 120B and 20B Groq daily allowances reached their 200,000-token limit during development. The remaining Qwen model exposed a 7,000-token/minute budget. The agent now paces requests using quota response headers, reads retry hints from error bodies, and reports exhausted daily allowances explicitly. Full acceptance remains pending a sufficient inference allowance.
+
+The ignored workspace configuration currently selects `qwen/qwen3.8-27b`. Its Groq-only `LLM_GROQ_LOCAL_TOOL_VALIDATION=true` compatibility option permits the application to validate tool calls locally. ExitGuard still checks known tool names, MCP argument schemas, HTTP-method policy, explicit write intent, ticket fields, duplicates and human approval before every mutation. [Groq API reference](https://console.groq.com/docs/api-reference)

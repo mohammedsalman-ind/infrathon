@@ -30,6 +30,37 @@ def test_report_renders_only_matching_findings_and_valid_sources():
     assert _render_report(report) is None
 
 
+@pytest.mark.asyncio
+async def test_provider_budget_waits_before_sending_another_request(tmp_path, monkeypatch):
+    from agent.llm import OpenAIChat
+    import agent.llm as module
+
+    settings = Settings("2026-12-05", "", "", "", (), tmp_path)
+    client = OpenAIChat(settings)
+    client._quota({"x-ratelimit-limit-tokens": "60", "x-ratelimit-remaining-tokens": "0"})
+    client._tokens_per_character = 1
+    client._response_tokens = 0
+    delays = []
+
+    async def sleep(delay):
+        delays.append(delay)
+
+    monkeypatch.setattr(module.asyncio, "sleep", sleep)
+    characters = await client._pace({"query": "test"})
+    assert delays == [pytest.approx(characters + 0.25, abs=0.1)]
+    assert client._remaining >= 0
+
+
+def test_provider_retry_reads_wait_time_from_error_body():
+    import httpx
+    from openai import APIStatusError
+    from agent.llm import _retry_delay
+
+    response = httpx.Response(429, request=httpx.Request("POST", "http://127.0.0.1/"))
+    error = APIStatusError("rate limit", response=response, body={"message": "Please try again in 12.5s."})
+    assert _retry_delay(error, 0) == 12.5
+
+
 def call(name, identifier, **arguments):
     return {"id": identifier, "type": "function", "function": {"name": name, "arguments": json.dumps(arguments)}}
 

@@ -5,11 +5,19 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import re
+import logging
+import json
+import time
+import os
+from urllib.parse import urlsplit
 from typing import Any
 
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI
 
 from .config import Settings
+
+
+_LOG = logging.getLogger(__name__)
 
 
 class LLMError(RuntimeError):
@@ -49,6 +57,39 @@ def _retry_delay(exc: APIStatusError, attempt: int) -> float:
 class OpenAIChat:
     def __init__(self, settings: Settings):
         self.settings = settings
+        self._token_limit = None
+        self._remaining = 0.0
+        self._sampled_at = time.monotonic()
+        self._tokens_per_character = 0.3
+        self._response_tokens = 512
+        self._budget_lock = asyncio.Lock()
+
+    async def _pace(self, params: dict) -> int:
+        characters = len(json.dumps(params, ensure_ascii=False))
+        if not self._token_limit:
+            return characters
+        async with self._budget_lock:
+            rate = self._token_limit / 60
+            available = min(self._token_limit, self._remaining + (time.monotonic() - self._sampled_at) * rate)
+            required = min(self._token_limit, characters * self._tokens_per_character + self._response_tokens)
+            delay = max(0, (required - available) / rate)
+            if delay:
+                await asyncio.sleep(delay + 0.25)
+                available = min(self._token_limit, available + (delay + 0.25) * rate)
+            self._remaining = available - required
+            self._sampled_at = time.monotonic()
+        return characters
+
+    def _quota(self, headers) -> None:
+        try:
+            limit = float(headers["x-ratelimit-limit-tokens"])
+            remaining = float(headers["x-ratelimit-remaining-tokens"])
+        except (KeyError, TypeError, ValueError):
+            return
+        if limit > 0:
+            self._token_limit = limit
+            self._remaining = remaining
+            self._sampled_at = time.monotonic()
 
     async def complete(self, messages: list[dict], tools: list[dict]) -> Completion:
         missing = self.settings.missing_llm_settings()
@@ -65,6 +106,8 @@ class OpenAIChat:
             params["tools"] = tools
             if any(tool["function"]["name"] == "get_audit_report" for tool in tools):
                 params["tool_choice"] = "required"
+            if urlsplit(self.settings.llm_base_url).hostname == "api.groq.com" and os.getenv("LLM_GROQ_LOCAL_TOOL_VALIDATION", "").lower() == "true":
+                params["extra_body"] = {"disable_tool_validation": True}
 
         async with AsyncOpenAI(
             base_url=self.settings.llm_base_url,
@@ -73,18 +116,30 @@ class OpenAIChat:
             timeout=35,
         ) as client:
             for attempt in range(4):
+                characters = await self._pace(params)
                 try:
-                    response = await client.chat.completions.create(**params)
+                    raw = await client.chat.completions.with_raw_response.create(**params)
+                    self._quota(raw.headers)
+                    response = raw.parse()
+                    if response.usage:
+                        self._tokens_per_character = max(self._tokens_per_character, response.usage.prompt_tokens / max(characters, 1) * 1.1)
+                        self._response_tokens = max(self._response_tokens, response.usage.completion_tokens)
                     break
                 except APIStatusError as exc:
+                    self._quota(exc.response.headers)
                     body = exc.body if isinstance(exc.body, dict) else {}
                     detail = body.get("error", body)
                     code = detail.get("code") if isinstance(detail, dict) else None
+                    if exc.status_code == 429:
+                        quota = re.search(r"(?:tokens|requests) per (?:minute|day)", str(detail), re.IGNORECASE)
+                        counts = re.findall(r"(?:Limit|Used|Requested)\s+[\d.]+", str(detail))
+                        _LOG.warning("Model HTTP 429: %s %s", quota[0] if quota else "rate limit", ", ".join(counts))
                     if exc.status_code == 400 and code == "tool_use_failed" and attempt < 3:
                         params["messages"] = [*messages, {"role": "system", "content": (
                             "The provider could not validate the previous tool invocation. "
                             "Choose one listed function and supply valid JSON matching its parameter "
-                            "schema, including every required field and no additional fields."
+                            "schema, including every required field and no additional fields. "
+                            "Provider validation message: " + str(detail.get("message", ""))[:500].replace(self.settings.llm_api_key, "[redacted]")
                         )}]
                         continue
                     if exc.status_code == 429 and "tokens per day" in str(exc.body).lower():

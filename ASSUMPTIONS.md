@@ -17,3 +17,5 @@
 - Groq 120B reached its daily token allowance during verification. The configured model was switched to the available `openai/gpt-oss-20b`, with a 15-second evaluation pause. Provider-rejected malformed tool invocations are retried against the published schemas.
 
 - Batch ticket proposals can be included in the internal read-only `get_audit_report` formatter so serial tool-calling models submit one approval plan. Every proposed mutation still passes the actual MCP write policy, validation, duplicate checks, approval and audit path. Duplicate checks include primary emails and observed HR aliases. The current full evaluation uses a 45-second inter-question pause for the provider quota.
+
+- Runtime verification covered Windows. A clean exported source checkout passed the full bootstrap and official MCP smoke calls. macOS and Linux use cross-platform paths and standard Uvicorn process handling, with runtime execution on those platforms still pending.

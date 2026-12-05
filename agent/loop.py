@@ -115,9 +115,10 @@ def _render_report(report: dict) -> str | None:
         if not isinstance(finding, dict) or not isinstance(finding.get("matches_query"), bool):
             return None
         if finding["matches_query"]:
-            if not isinstance(finding.get("text"), str) or finding.get("source") not in {"HR", "IT", "HR+IT"}:
+            source = str(finding.get("source", "")).strip("[] ").upper()
+            if not isinstance(finding.get("text"), str) or source not in {"HR", "IT", "HR+IT"}:
                 return None
-            lines.append(f"- {finding['text'].strip()} [{finding['source']}]")
+            lines.append(f"- {finding['text'].strip()} [{source}]")
     limitations = report.get("limitations")
     if not isinstance(limitations, list) or any(not isinstance(item, str) for item in limitations):
         return None
@@ -327,15 +328,24 @@ class Agent:
                 if creation and isinstance(tickets, list) and tickets:
                     writes = [(uuid4().hex, creation, args if isinstance(args, dict) else None) for args in tickets]
                     outcomes = await self._plan(state, pool, writes, allow_write, approve)
-                    messages.extend([
+                    messages[:] = [*messages[:3],
                         {"role": "assistant", "content": None, "tool_calls": reports},
                         {"role": "tool", "tool_call_id": reports[0]["id"], "content": _json({
                             "outcomes": outcomes,
                             "instruction": "The proposal plan is processed. Report these outcomes with proposed_tickets empty. Do not submit the same tickets again.",
                         })},
-                    ])
+                    ]
                     continue
                 rendered = _render_report(report or {})
+                if rendered is None:
+                    messages.extend([
+                        {"role": "assistant", "content": None, "tool_calls": reports},
+                        {"role": "tool", "tool_call_id": reports[0]["id"], "content": (
+                            "Invalid report. Supply a conclusion string, findings array with text, "
+                            "a boolean matches_query and HR/IT/HR+IT source per row, and a limitations array."
+                        )},
+                    ])
+                    continue
                 if rendered:
                     unsupported = state.evidence.report(rendered)["ungrounded"]
                     if unsupported:
