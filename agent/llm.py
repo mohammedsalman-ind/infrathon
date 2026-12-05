@@ -57,12 +57,28 @@ def _retry_delay(exc: APIStatusError, attempt: int) -> float:
 class OpenAIChat:
     def __init__(self, settings: Settings):
         self.settings = settings
+        fallbacks = [model.strip() for model in os.getenv("LLM_FALLBACK_MODELS", "").split(",") if model.strip()]
+        self._models = tuple(dict.fromkeys([settings.llm_model, *fallbacks]))
+        self._model_index = 0
+        self.used_models: set[str] = set()
         self._token_limit = None
         self._remaining = 0.0
         self._sampled_at = time.monotonic()
         self._tokens_per_character = 0.3
         self._response_tokens = 512
         self._budget_lock = asyncio.Lock()
+
+    def _advance_model(self) -> bool:
+        if self._model_index + 1 >= len(self._models):
+            return False
+        self._model_index += 1
+        # Quota samples belong to the exhausted model, not its replacement.
+        self._token_limit = None
+        self._remaining = 0.0
+        self._sampled_at = time.monotonic()
+        self._tokens_per_character = 0.3
+        self._response_tokens = 512
+        return True
 
     async def _pace(self, params: dict) -> int:
         characters = len(json.dumps(params, ensure_ascii=False))
@@ -97,15 +113,16 @@ class OpenAIChat:
             raise LLMError("Set the following in .env before asking a question: " + ", ".join(missing))
 
         params: dict[str, Any] = {
-            "model": self.settings.llm_model,
+            "model": self._models[self._model_index],
             "messages": messages,
             "temperature": 0,
-            "max_completion_tokens": 2048,
+            "max_completion_tokens": int(os.getenv("LLM_MAX_COMPLETION_TOKENS", "2048")),
         }
+        effort = os.getenv("LLM_REASONING_EFFORT", "").strip()
+        if effort:
+            params["reasoning_effort"] = effort
         if tools:
             params["tools"] = tools
-            if any(tool["function"]["name"] == "get_audit_report" for tool in tools):
-                params["tool_choice"] = "required"
             if urlsplit(self.settings.llm_base_url).hostname == "api.groq.com" and os.getenv("LLM_GROQ_LOCAL_TOOL_VALIDATION", "").lower() == "true":
                 params["extra_body"] = {"disable_tool_validation": True}
 
@@ -115,12 +132,19 @@ class OpenAIChat:
             max_retries=0,
             timeout=35,
         ) as client:
-            for attempt in range(4):
+            attempt = 0
+            while attempt < 4:
                 characters = await self._pace(params)
                 try:
                     raw = await client.chat.completions.with_raw_response.create(**params)
                     self._quota(raw.headers)
                     response = raw.parse()
+                    if response.choices:
+                        self.used_models.add(params["model"])
+                    if response.choices and getattr(response.choices[0], "finish_reason", None) == "length":
+                        _LOG.warning("Model reached completion limit: prompt_tokens=%s completion_tokens=%s",
+                                     response.usage.prompt_tokens if response.usage else None,
+                                     response.usage.completion_tokens if response.usage else None)
                     if response.usage:
                         self._tokens_per_character = max(self._tokens_per_character, response.usage.prompt_tokens / max(characters, 1) * 1.1)
                         self._response_tokens = max(self._response_tokens, response.usage.completion_tokens)
@@ -130,10 +154,16 @@ class OpenAIChat:
                     body = exc.body if isinstance(exc.body, dict) else {}
                     detail = body.get("error", body)
                     code = detail.get("code") if isinstance(detail, dict) else None
+                    if exc.status_code == 400:
+                        message = str(detail.get("message", "")) if isinstance(detail, dict) else ""
+                        _LOG.warning("Model HTTP 400: %s %s", code, message.replace(self.settings.llm_api_key, "[redacted]")[:500])
                     if exc.status_code == 429:
                         quota = re.search(r"(?:tokens|requests) per (?:minute|day)", str(detail), re.IGNORECASE)
                         counts = re.findall(r"(?:Limit|Used|Requested)\s+[\d.]+", str(detail))
                         _LOG.warning("Model HTTP 429: %s %s", quota[0] if quota else "rate limit", ", ".join(counts))
+                        message = str(detail.get("message", "")) if isinstance(detail, dict) else ""
+                        _LOG.warning("Provider quota detail (%s): %s", params["model"],
+                                     message.replace(self.settings.llm_api_key, "[redacted]")[:700])
                     if exc.status_code == 400 and code == "tool_use_failed" and attempt < 3:
                         params["messages"] = [*messages, {"role": "system", "content": (
                             "The provider could not validate the previous tool invocation. "
@@ -141,8 +171,13 @@ class OpenAIChat:
                             "schema, including every required field and no additional fields. "
                             "Provider validation message: " + str(detail.get("message", ""))[:500].replace(self.settings.llm_api_key, "[redacted]")
                         )}]
+                        attempt += 1
                         continue
                     if exc.status_code == 429 and "tokens per day" in str(exc.body).lower():
+                        if self._advance_model():
+                            params["model"] = self._models[self._model_index]
+                            attempt = 0
+                            continue
                         raise LLMError("The model's daily token allowance is exhausted. Configure another model or wait for quota refill.") from exc
                     if (exc.status_code != 429 and exc.status_code < 500) or attempt == 3:
                         raise LLMError(f"The model provider returned HTTP {exc.status_code}.") from exc
@@ -151,6 +186,7 @@ class OpenAIChat:
                     if attempt == 3:
                         raise LLMError("Could not reach the configured model provider.") from exc
                     await asyncio.sleep(2**attempt)
+                attempt += 1
 
         if not response.choices:
             raise LLMError("The model provider returned no choices.")

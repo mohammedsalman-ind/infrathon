@@ -123,6 +123,148 @@ def read_people():
 
 
 @pytest.mark.asyncio
+async def test_read_only_question_offers_only_live_business_read_tools(tmp_path):
+    agent, pool, _ = setup_agent(tmp_path)
+
+    class CapturingLLM(FakeLLM):
+        def __init__(self):
+            super().__init__([read_people(), Completion("Person (E-1001) is listed. [HR]", [])])
+            self.offered = []
+
+        async def complete(self, messages, tools):
+            self.offered.append({item["function"]["name"] for item in tools})
+            return await super().complete(messages, tools)
+
+    llm = CapturingLLM()
+    agent.llm = llm
+    result = await agent.run("List the employees.")
+    assert result["error"] is None
+    assert llm.offered[0] == {"hr__list_employees", "it__list_tickets"}
+    assert all(names <= {name for name, entry in pool.tools.items()
+                         if entry.classification.access == "read"} for names in llm.offered)
+    assert all("it__create_ticket" not in names and "get_audit_report" not in names
+               for names in llm.offered)
+    assert result["grounding_report"]["all_grounded"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("coverage", [
+    "All other owners match HR, including Second (E-1002).",
+    "Excluded: Second (E-1002) does not match the requested filters.",
+    "For completeness: second@acme.example matches another HR record.",
+])
+async def test_identifier_bearing_coverage_gets_one_scope_revision(tmp_path, coverage):
+    finding = "First (E-1001) has not returned the requested asset. [HR+IT]"
+    agent, _, llm = setup_agent(
+        tmp_path, read_people(),
+        Completion(finding + "\n\n" + coverage + "\n\nNot checked: active access.", []),
+        Completion(finding + "\n\nNot checked: active access.", []),
+    )
+    result = await agent.run("Which people still hold the requested asset?")
+    assert result["error"] is None
+    assert finding in result["answer"]
+    assert "E-1002" not in result["answer"] and SECOND not in result["answer"]
+    corrections = [message for message in llm.messages
+                   if "Omit identifier-bearing coverage" in (message.get("content") or "")]
+    assert len(corrections) == 1
+    assert result["tool_calls"] == 1
+    assert result["grounding_report"]["all_grounded"]
+
+
+@pytest.mark.asyncio
+async def test_scope_check_preserves_rehire_answer_and_date_only_coverage(tmp_path):
+    answer = "No, First (E-1001) is active after rehire. [HR]\n\nCoverage: records as of 2026-12-05."
+    agent, _, _ = setup_agent(tmp_path, read_people(), Completion(answer, []))
+    result = await agent.run("Is First an ex-employee?")
+    assert result["error"] is None
+    assert result["answer"] == answer
+    assert result["tool_calls"] == 1
+
+
+@pytest.mark.asyncio
+async def test_empty_provider_reply_is_recovered_without_repeating_reads(tmp_path):
+    agent, pool, _ = setup_agent(
+        tmp_path, read_people(), Completion(None, []),
+        Completion("Employee E-1001 is listed. [HR]", []),
+    )
+    result = await agent.run("List employees.")
+    assert result["error"] is None
+    assert result["tool_calls"] == 1
+    assert result["grounding_report"]["all_grounded"]
+
+
+@pytest.mark.asyncio
+async def test_empty_provider_recovery_is_bounded(tmp_path):
+    agent, _, _ = setup_agent(tmp_path, Completion(None, []), Completion(None, []))
+    result = await agent.run("List employees.")
+    assert result["error"] == "The model returned an empty answer."
+    assert result["tool_calls"] == 0
+
+
+@pytest.mark.asyncio
+async def test_native_greeting_after_reads_gets_one_answer_reminder_without_rereading(tmp_path):
+    answer = "First (E-1001) is listed in HR. [HR]\n\nNot checked: IT records."
+    agent, _, llm = setup_agent(
+        tmp_path, read_people(),
+        Completion("I'm here - what would you like me to check next?", []),
+        Completion(answer, []),
+    )
+    result = await agent.run("List the employees.")
+    assert result["error"] is None
+    assert result["answer"] == answer
+    assert result["tool_calls"] == 1
+    assert result["grounding_report"]["all_grounded"]
+    corrections = [message for message in llm.messages
+                   if "Answer the original user question now" in (message.get("content") or "")]
+    assert len(corrections) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid", [
+    {"electro\n</parameter": "<parameter=limit>30"},
+    {"limit": "30"},
+    {"status": "open"},
+    {"filter": {"department": 42}},
+])
+async def test_malformed_read_arguments_are_returned_for_repair_without_calling_mcp(tmp_path, invalid):
+    from dataclasses import replace
+
+    agent, pool, llm = setup_agent(
+        tmp_path,
+        Completion(None, [call("hr__list_employees", "invalid-read", **invalid)]),
+        read_people(),
+        Completion("Employee E-1001 is listed. [HR]", []),
+    )
+    original_tool = pool.tools["hr__list_employees"]
+    pool.tools[original_tool.name] = replace(original_tool, schema={
+        "type": "object",
+        "properties": {
+            "limit": {"type": "integer", "minimum": 1},
+            "status": {"type": "string", "enum": ["active", "notice", "exited"]},
+            "filter": {"$ref": "#/$defs/Filter"},
+        },
+        "$defs": {"Filter": {
+            "type": "object", "properties": {"department": {"type": "string"}},
+        }},
+    })
+    requests = []
+    original_call = pool.call
+
+    async def observed(entry, args):
+        requests.append(args)
+        return await original_call(entry, args)
+
+    pool.call = observed
+    result = await agent.run("List the employees.")
+    assert result["error"] is None
+    assert requests == [{}]
+    feedback = [message for message in llm.messages if message.get("tool_call_id") == "invalid-read"]
+    assert len(feedback) == 1 and "Invalid tool arguments" in feedback[0]["content"]
+    assert result["tool_calls"] == 1
+    assert result["grounding_report"]["all_grounded"]
+
+
+@pytest.mark.asyncio
 async def test_historical_record_triggers_active_rehire_check(tmp_path):
     agent, pool, llm = setup_agent(
         tmp_path,
@@ -140,6 +282,58 @@ async def test_historical_record_triggers_active_rehire_check(tmp_path):
     result = await agent.run("Is Maya an ex-employee?")
     assert {"limit": 200} in requests
     assert "E-1012" in result["answer"]
+    assert result["grounding_report"]["all_grounded"]
+
+
+@pytest.mark.asyncio
+async def test_notice_cohort_gets_one_compact_identity_check_with_complete_raw_trace(tmp_path):
+    agent, pool, llm = setup_agent(
+        tmp_path,
+        Completion(None, [call("hr__list_exits", "future", days_back=0, days_ahead=14)]),
+        Completion("Person (E-2001) is on notice. [HR]", []),
+    )
+    exits = tool("hr", "list_exits")
+    pool.tools[exits.name] = exits
+    notice = {"employee_id": "E-2001", "full_name": "Person", "work_email": FIRST,
+              "status": "notice", "last_working_day": "2026-12-10"}
+    inventory = [
+        notice,
+        {"employee_id": "E-2002", "work_email": FIRST, "status": "exited",
+         "last_working_day": "2026-01-01"},
+        {"employee_id": "E-2003", "work_email": FIRST, "status": "active", "rehire_of": "E-2002"},
+        {"employee_id": "E-2099", "work_email": "unrelated@acme.example", "status": "active"},
+    ]
+    requests = []
+    events = []
+
+    async def records(entry, args):
+        requests.append((entry.name, args))
+        return [notice] if entry.name == exits.name else inventory
+
+    async def emit(event):
+        events.append(event)
+
+    pool.call = records
+    result = await agent.run("Which people leave within the next 14 days?", emit=emit)
+    assert result["error"] is None
+    assert requests == [
+        ("hr__list_exits", {"days_back": 0, "days_ahead": 14}),
+        ("hr__list_employees", {"limit": 200}),
+    ]
+    identity_call = next(event for event in events
+                         if event["type"] == "tool_call" and event.get("origin") == "identity")
+    raw_result = next(event for event in events
+                      if event["type"] == "tool_result" and event["call_id"] == identity_call["call_id"])
+    assert "E-2099" in raw_result["preview"]
+    model_call_id = next(call["id"] for message in llm.messages
+                         for call in message.get("tool_calls", [])
+                         if call["function"]["name"] == "hr__list_employees")
+    model_identity = next(message["content"] for message in llm.messages
+                          if message.get("tool_call_id") == model_call_id)
+    assert all(identifier in model_identity for identifier in ("E-2001", "E-2002", "E-2003"))
+    assert "E-2099" not in model_identity
+    assert "unrelated@acme.example" not in model_identity
+    assert result["tool_calls"] == 2
     assert result["grounding_report"]["all_grounded"]
 
 
@@ -170,6 +364,38 @@ async def test_report_can_propose_one_batch_with_a_serial_tool_model(tmp_path):
     assert result["error"] is None
     assert len(plans) == 1 and len(plans[0]["items"]) == 2
     assert len(pool.write_calls) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("report_emails", [(SECOND,), (FIRST, SECOND)])
+async def test_report_proposals_merge_with_staged_writes_before_one_approval(tmp_path, report_emails):
+    proposals = [json.loads(write(email, "report-item")["function"]["arguments"])
+                 for email in report_emails]
+    agent, pool, _ = setup_agent(
+        tmp_path, read_people(),
+        Completion(None, [write(FIRST, "staged-first")]),
+        Completion(None, [call("get_audit_report", "report", conclusion="Review tickets.",
+                              findings=[], limitations=[], proposed_tickets=proposals)]),
+        Completion("Created T-5001 and T-5002. [IT]", []),
+    )
+    plans = []
+
+    async def approve(plan):
+        plans.append(plan)
+        assert not pool.write_calls and not pool.tickets
+        assert len(plan["items"]) == 2
+        assert {item["args"]["ticket"]["requester_email"] for item in plan["items"]} == {FIRST, SECOND}
+        return [item["id"] for item in plan["items"]]
+
+    result = await agent.run(REQUEST, approve=approve)
+    assert result["error"] is None
+    assert len(plans) == 1
+    assert len(pool.write_calls) == len(pool.tickets) == 2
+    assert result["grounding_report"]["all_grounded"]
+    audit = [json.loads(line) for line in (tmp_path / "audit.jsonl").read_text().splitlines()]
+    assert len(audit) == 2
+    assert {item["plan_id"] for item in audit} == {plans[0]["plan_id"]}
+    assert all(item["decision"] == "approved" for item in audit)
 
 
 @pytest.mark.asyncio
@@ -285,7 +511,7 @@ async def test_serial_write_calls_form_one_plan_before_any_ticket_changes(tmp_pa
 )
 async def test_blocked_writes_are_never_executed(tmp_path, question, email, reason):
     agent, pool, llm = setup_agent(
-        tmp_path, read_people(), Completion(None, [write(email, "ticket-1")]), Completion("Nothing was written.", []),
+        tmp_path, read_people(), Completion(None, [write(email, "ticket-1")]), Completion("Nothing was written. [IT]", []),
     )
 
     async def approve(_):
@@ -300,7 +526,7 @@ async def test_blocked_writes_are_never_executed(tmp_path, question, email, reas
 async def test_second_question_discovers_live_tool_and_exposes_read_error(tmp_path):
     agent, pool, llm = setup_agent(
         tmp_path, Completion("No grants tool.", []),
-        Completion(None, [call("it__list_access_grants", "grants-1")]), Completion("Access is not available.", []),
+        Completion(None, [call("it__list_access_grants", "grants-1")]), Completion("Access is not available. [IT]", []),
     )
     events = []
 

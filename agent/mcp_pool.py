@@ -50,7 +50,9 @@ class Tool:
             "type": "function",
             "function": {
                 "name": self.name,
-                "description": self.description,
+                # Full generated documentation remains in tools_snapshot. A
+                # concise purpose plus the unchanged schema is enough per turn.
+                "description": self.description.split(". ", 1)[0].rstrip(".") + ".",
                 "parameters": _lean_schema(self.schema),
             },
         }

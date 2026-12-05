@@ -254,7 +254,7 @@ def safe_cell(value: str) -> str:
     return " ".join(value.split()).replace("|", r"\|")
 
 
-def publish(results: list[Result], settings: Settings, expected: int, *, interrupted: str = "") -> None:
+def publish(results: list[Result], settings: Settings, expected: int, *, interrupted: str = "", models_used: tuple[str, ...] = ()) -> None:
     passed = sum(result.passed for result in results)
     pass_rate = 100 * passed / len(results)
     print(f"{'Question':<10} {'Stage':<8} {'Result':<8} {'Calls':>6} {'Time (ms)':>10} {'Ungrounded':>11}")
@@ -262,7 +262,7 @@ def publish(results: list[Result], settings: Settings, expected: int, *, interru
         "# ExitGuard evaluation results", "",
         f"**Pass rate:** {pass_rate:.1f}%", "",
         f"{passed}/{len(results)} evaluated questions passed. Coverage {len(results)}/{expected}.", "",
-        f"Model `{safe_cell(settings.llm_model)}`. Demo date {settings.today}. "
+        f"Model(s) {', '.join('`' + safe_cell(model) + '`' for model in (models_used or (settings.llm_model,)))}. Demo date {settings.today}. "
         f"Run date {datetime.now(timezone.utc).date().isoformat()} UTC.", "",
         f"Ungrounded identifiers across the run: {sum(result.ungrounded for result in results)}.", "",
     ]
@@ -339,9 +339,9 @@ async def evaluate(
             results.append(await run_write(cases[15], agent, database, oracle))
     except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
         if results:
-            publish(results, settings, expected, interrupted=str(exc))
+            publish(results, settings, expected, interrupted=str(exc), models_used=tuple(sorted(agent.llm.used_models)))
         raise
-    publish(results, settings, expected)
+    publish(results, settings, expected, models_used=tuple(sorted(agent.llm.used_models)))
     stages = {result.stage for result in results}
     for stage in stages:
         stage_results = [result for result in results if result.stage == stage]
